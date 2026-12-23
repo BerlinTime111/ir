@@ -246,7 +246,6 @@ class HybridIndex:
             raise ValueError("Index configuration mismatch")
         self.conn = sqlite3.connect(f"file:{self.directory / 'chunks.sqlite'}?mode=ro", uri=True)
         self.conn.row_factory = sqlite3.Row
-        self.hierarchy = None
         self.vectors = None
         if dense:
             if not self.manifest["embedding_complete"]:
@@ -256,16 +255,8 @@ class HybridIndex:
     def chunk(self, chunk_id):
         row = self.conn.execute("SELECT * FROM chunks WHERE chunk_id=?", (int(chunk_id),)).fetchone()
         if row is None:
-            if self.cfg.get("hierarchy_dir"):
-                return self.hierarchy_index().node(int(chunk_id))
             raise ValueError("Unknown chunk ID")
         return dict(row)
-
-    def hierarchy_index(self):
-        if self.hierarchy is None:
-            from retrieval.hierarchy import Hierarchy
-            self.hierarchy = Hierarchy(self.cfg, self)
-        return self.hierarchy
 
     def bm25(self, query):
         terms = list(dict.fromkeys(t.lower() for t in re.findall(r"[^\W_]+", query)
@@ -285,8 +276,6 @@ class HybridIndex:
         return [{"chunk_id": int(i) + 1, "score": float(scores[i])} for i in selected]
 
     def close(self):
-        if self.hierarchy is not None:
-            self.hierarchy.close()
         self.conn.close()
 
 

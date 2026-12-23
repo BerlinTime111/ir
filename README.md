@@ -69,7 +69,7 @@ bash run.sh --config <最终冻结配置.json> run \
 │   ├── api.py / settings.py                 # 双平台 API 客户端、密钥脱敏与配置校验
 │   ├── pipeline.py                          # Baseline 1 单轮混合检索流水线
 │   └── agent_baseline.py                    # Baseline 2 最简 ReAct Agent（改进主入口）
-├── tests/                                   # 98 项单元测试（合成语料 + Mock API）
+├── tests/                                   # 48 项单元测试（合成语料 + Mock API）
 ├── ir2026.py / check_results.py / evaluate.py / verify_data.py
 └── (以下本地目录已在 .gitignore 中排除，不入库)
     ├── corpus/                              # 10,000 篇原始语料

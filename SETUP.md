@@ -68,7 +68,7 @@ python3 verify_data.py --full
 # 2. 检查向量索引状态（应显示 percent: 100.0, ready_for_hybrid_retrieval: true）
 bash run.sh --config configs/baseline1_deepseek_flash.json status
 
-# 3. 运行全量本地单元测试（应全部通过：Ran 98 tests ... OK）
+# 3. 运行全量本地单元测试（应全部通过：Ran 48 tests ... OK）
 .venv/bin/python -m unittest discover -s tests
 ```
 

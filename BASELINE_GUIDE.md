@@ -27,7 +27,7 @@
 4. 运行全量单元测试（纯本地合成语料，**0 API 费用**）：
    ```bash
    .venv/bin/python -m unittest discover -s tests
-   # 预期：Ran 98 tests ... OK
+   # 预期：Ran 48 tests ... OK
    ```
 
 ### 1.2 配置 API 密钥（双平台隔离）
@@ -70,7 +70,7 @@ bash run.sh --config configs/baseline1_deepseek_flash.json doctor
 | 阅读/推理模型 | `deepseek-flash`（DeepSeek 官方 `https://api.deepseek.com/chat/completions`） | `thinking: {"type": "disabled"}`，`temperature=0`，**禁用联网工具** |
 | 课程硬预算 | 每题 ≤ 600s、最终 ≤ 10 篇文档、≤ 5 段连续原文引用（20–1200 字）；Agent 工具调用 ≤ 32 次、单次观测 ≤ 12,000 字符 | 严格遵循 `ir2026.retrieval.v2` 协议并通过 `check_results.py --submission` |
 
-> **说明**：项目早期曾探索过离线 L1/L2/L3 层级聚合（`retrieval/hierarchy.py`），该结构仅为纯本地偏移映射表、未编码父节点向量。本基线体系直接复用干净的单层 L3 混合索引，无重建开销。
+> **说明**：索引仅对底层单层切块做向量编码，无冗余多级父节点向量开销，两套 Baseline 直接零成本复用。
 
 ---
 
@@ -234,5 +234,5 @@ bash run.sh --config configs/baseline2_agent_deepseek_flash.json run \
 1. **工具扩展（消融开关 `enable_grep`）**：新增零 API 成本的 `grep_corpus(pattern, mode)`（精确短语/正则/多词共现）与 `find_in_doc(doc_id, pattern)`（长文档内快速跳到目录/致谢/关键句），减少冗余 `search` 与 Rerank 消耗，并尝试救回 `666`、`127`。
 2. **确定性旧观测折叠（消融开关 `compress_old_observations`，呼应课程 PPT 第 15 页示例）**：保留最近 2 轮完整工具返回，将更早的历史长观测以确定性规则折叠为简短占位符（零额外模型调用），大幅压低 Chat input token 并支持把步数上限从 12 放宽至 16～20。
 3. **跨跳证据终排聚合（可做离线零成本消融）**：综合模型引用、已读文档、多轮搜索跨查询命中频次与重排分数生成最终 Top-10，稳定拉回 `405` 这类已搜到文档。
-4. **引用与输出格式优化**：采用更不易出错的片段编号引用（或沿用 [retrieval/answer_protocol.py](retrieval/answer_protocol.py) 的确定性姓名/日期规范化），消除 5 例引用拒收并进一步拉升 AnswerEM。
+4. **引用与输出格式优化**：采用更不易出错的片段编号引用与确定性姓名/日期规范化，消除 5 例引用拒收并进一步拉升 AnswerEM。
 5. **（选做加分项二衔接）**：`agent_basic` 已按 `ir2026.retrieval.v2` 生成标准 `model_tool` 多轮轨迹，若负责后训练加分项，可直接基于改进后的 Agent 在 `train` 100 题采集成功轨迹用于小模型 LoRA SFT（严禁使用 `dev`/`test` 训练）。
