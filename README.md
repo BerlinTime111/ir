@@ -10,6 +10,7 @@
 | **Baseline 1 (`hybrid_baseline`)** | `retrieval` | 0.26 | 0.56 | **0.58** | 0.2907 | 0.24 | 0.0 | 1.96 s |
 | **Baseline 2 (`agent_basic`)** | `agent` | **0.78** | **0.94** | **0.94** | **0.7540** | **0.44** | 10.5 | 13.87 s |
 
+- **组内同学开箱安装与群文件解压步骤见 [SETUP.md](SETUP.md)**。
 - **完整架构、配置、详细统计、失败诊断与组员改进/消融指南见 [BASELINE_GUIDE.md](BASELINE_GUIDE.md)**。
 - 历史多轮固定流水线实验记录见 [RETRIEVAL_GUIDE.md](RETRIEVAL_GUIDE.md)。
 - 密钥均从本地环境变量或未入库文件读取（`DASHSCOPE_API_KEY`/`qwen.txt` 与 `DEEPSEEK_API_KEY`/`deepseek.txt`），仓库不含任何 API 密钥、语料原文、标签或缓存。

@@ -10,9 +10,10 @@ corpus/
 datas/
 信息检索大作业2026.pdf
 
-# Index caches, experiment outputs, virtualenvs, and OS artifacts
+# Index caches, experiment outputs, virtualenvs, archives, and OS artifacts
 cache/
 output/
+*.tar.gz
 .venv/
 __pycache__/
 *.pyc
