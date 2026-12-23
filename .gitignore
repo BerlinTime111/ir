@@ -1,0 +1,19 @@
+# API keys & secrets (never commit)
+qwen.txt
+deepseek.txt
+.env
+*.env
+*.key
+
+# Course datasets, corpus, and raw assignment PDF (follow DATA_USE.md anti-contamination policy)
+corpus/
+datas/
+信息检索大作业2026.pdf
+
+# Index caches, experiment outputs, virtualenvs, and OS artifacts
+cache/
+output/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
