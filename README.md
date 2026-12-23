@@ -1,195 +1,87 @@
 # IR 2026 检索大作业
 
-## 组内 Baseline 架构与最新实验结果（优先阅读）
+基于 BrowseComp-Plus 课程子集（`IR2026-BCP-200-v1`，10,000 篇固定本地语料；train 100 / dev 50 / test 50，运行协议 `ir2026.retrieval.v2`）的多跳检索与证据问答系统。
 
-本组已完成两套冻结基线及传统 BM25 参照在完整验证集（`dev` 50 题）上的端到端评测（均使用 `qwen3.7-text-embedding-flash` + `qwen3-rerank` + `deepseek-flash`，0 错误通过 `check_results.py --submission`）：
+## 文档导航
 
-| 方法 | 类型 | Hit@1 | Hit@5 | **Hit@10（主指标）** | EvidenceRecall@10 | AnswerEM | 平均工具数 | 平均耗时 |
+- **[SETUP.md](SETUP.md)**：组内同学开箱步骤（克隆仓库、群文件压缩包解压、依赖安装、双平台密钥配置与离线校验）。
+- **[BASELINE_GUIDE.md](BASELINE_GUIDE.md)**：Baseline 1 / Baseline 2 详细架构、完整 `dev` 50 题实验结果、失败漏斗诊断，以及后续改进与消融开发指南。
+- **[SPEC.md](SPEC.md)**：课程提交格式、预算限制与评分规则。
+- **[DATA_USE.md](DATA_USE.md)**：数据来源与防污染规范。
+
+---
+
+## 当前 Baseline 完整验证集（`dev` 50 题）结果
+
+共享底座：本地 SQLite FTS5 BM25 + `qwen3.7-text-embedding-flash`（1024 维单层 L3 切块）+ `qwen3-rerank` + `deepseek-flash`（禁用联网）。以下三组均 0 错误通过 `check_results.py --split dev --submission`：
+
+| 方法 | `method_type` | Hit@1 | Hit@5 | **Hit@10（主指标）** | EvidenceRecall@10 | AnswerEM（辅助） | 平均工具数 | 平均耗时 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `bm25`（零模型参照） | `retrieval` | 0.12 | 0.34 | **0.44** | 0.2144 | 0.00 | 0.0 | 0.38 s |
-| **Baseline 1 (`hybrid_baseline`)** | `retrieval` | 0.26 | 0.56 | **0.58** | 0.2907 | 0.24 | 0.0 | 1.96 s |
-| **Baseline 2 (`agent_basic`)** | `agent` | **0.78** | **0.94** | **0.94** | **0.7540** | **0.44** | 10.5 | 13.87 s |
+| `bm25`（传统参照） | `retrieval` | 0.12 | 0.34 | **0.44** (22/50) | 0.2144 | 0.00 | 0.0 | 0.38 s |
+| **Baseline 1 (`hybrid_baseline`)** | `retrieval` | 0.26 | 0.56 | **0.58** (29/50) | 0.2907 | 0.24 (12/50) | 0.0 | 1.96 s |
+| **Baseline 2 (`agent_basic`)** | `agent` | **0.78** | **0.94** | **0.94** (47/50) | **0.7540** | **0.44** (22/50) | 10.5 | 13.87 s |
 
-- **组内同学开箱安装与群文件解压步骤见 [SETUP.md](SETUP.md)**。
-- **完整架构、配置、详细统计、失败诊断与组员改进/消融指南见 [BASELINE_GUIDE.md](BASELINE_GUIDE.md)**。
-- 历史多轮固定流水线实验记录见 [RETRIEVAL_GUIDE.md](RETRIEVAL_GUIDE.md)。
-- 密钥均从本地环境变量或未入库文件读取（`DASHSCOPE_API_KEY`/`qwen.txt` 与 `DEEPSEEK_API_KEY`/`deepseek.txt`），仓库不含任何 API 密钥、语料原文、标签或缓存。
+---
+
+## 快速运行
+
+请先按 [SETUP.md](SETUP.md) 解压群文件数据包与向量索引，并配置个人密钥（百炼 `qwen.txt` / `DASHSCOPE_API_KEY` 与 DeepSeek `deepseek.txt` / `DEEPSEEK_API_KEY`）：
 
 ```bash
-# 安装依赖与运行 98 项本地单元测试
+# 1. 运行全量本地单元测试（0 API 费用）
 .venv/bin/python -m unittest discover -s tests
 
-# 验证三路 API 连通性（需先配置 qwen.txt 与 deepseek.txt）
+# 2. 检查三路 API 连通性
 bash run.sh --config configs/baseline1_deepseek_flash.json doctor
 
-# 运行 Baseline 1（单轮混合检索）
+# 3. 运行 Baseline 1（单轮混合检索 + deepseek-flash）
 bash run.sh --config configs/baseline1_deepseek_flash.json run \
   --split dev --variant baseline --output output/baseline1_hybrid_deepseek_dev50 --evaluate
 
-# 运行 Baseline 2（最简 ReAct Agent）
+# 4. 运行 Baseline 2（最简 ReAct Agent + deepseek-flash）
 bash run.sh --config configs/baseline2_agent_deepseek_flash.json run \
   --split dev --variant agent_basic --output output/baseline2_agent_deepseek_dev50 --evaluate
 ```
 
-## 历史说明：早期 API 混合检索实现
-
-已提供 BM25、API 向量检索、RRF 融合、API 重排序、答案与原文引用校验，以及基础版、问题改写消融版、证据反馈改进版。完整安装、预算、建索引和实验说明见 [RETRIEVAL_GUIDE.md](RETRIEVAL_GUIDE.md)。统一入口为 `bash run.sh`，配置为 `configs/retrieval.json`。密钥只从环境变量或本地 `qwen.txt` 读取，提交时不要包含密钥文件。
-
+最终测试集（冻结最终方案后统一运行全部 50 题）：
 ```bash
-bash run.sh doctor
-bash run.sh prepare
-bash run.sh experiments --split dev --output output/dev_experiments_v1
+bash run.sh --config <最终冻结配置.json> run \
+  --split test --variant <最终方法> --output output/test_final --evaluate
 ```
 
-以下保留课程项目原始说明。
+---
 
-本项目提供固定课程数据、语料访问工具、批量运行入口、结果检查和评测程序。给定自然语言问题 Q 与本地语料 D，设计并实现检索方法，返回能够支持回答 Q 的相关文档、简短答案和原文引用，在统一数据划分与评测规范下比较效果、成本和失败原因。
-
-**方法与框架不限，不要求使用 harness 或大模型，基础任务不要求训练模型。** 关键词、BM25、向量检索、混合检索、重排序和 Agent 检索均可。DCI 只是可参考的研究路线，不是指定实现方式。
-
-数据版本保持 `IR2026-BCP-200-v1`，本版运行协议为 `ir2026.retrieval.v2`。数据、标注和核心评分公式未改变；协议用于区分普通检索步骤与模型工具交互。
-
-## 数据与目录
-
-| 内容 | 数量 | 用途 |
-| --- | ---: | --- |
-| 训练问题 | 100 | 方法开发、可选训练与数据筛选 |
-| 验证问题 | 50 | 参数选择、对照实验与完整评测 |
-| 测试问题 | 50 | 最终提交，由教师评测 |
-| 语料文档 | 10,000 | 三个划分共用的本地语料 |
-
-语料包括全部 1,185 篇已标注证据或答案文档、5,901 篇抽样难负例和 2,914 篇补充文档。正文原样保存，约 318 MB。抽样种子固定为 2026，标注不一定穷尽所有相关文档。课程划分不是 BrowseComp-Plus 官方划分，成绩不能写成原始基准的完整结果。
+## 核心目录结构
 
 ```text
-IR_2026_Project/
-  corpus/docs/                 原始文档正文
-  corpus/documents.jsonl       ID、路径、来源 URL、长度与 SHA256
-  datas/{train,dev,test}.jsonl  问题；测试集不含答案
-  datas/{train,dev}_labels.jsonl
-  configs/default.json        固定预算与运行协议版本
-  agent/solution.py            可选的学生 Python 接口，待自行实现
-  examples/keyword_agent.py    离线格式示例
-  tools/                      可选的搜索、读取命令
-  run.py                      支持普通检索和 Agent 的批量运行器
-  run_demo_report.py           运行真实示例并输出命令行报告
-  check_results.py            检查覆盖、引用、预算、元数据与日志
-  evaluate.py                 计算逐题及汇总指标
-  verify_data.py              检查数据完整性
-  tests/                      单元测试与命令行集成测试
-  SPEC.md                     提交格式与评测规则
+.
+├── SETUP.md                                 # 组内同学开箱安装与群文件解压步骤
+├── BASELINE_GUIDE.md                        # Baseline 1/2 架构、详细结果与改进切入点
+├── SPEC.md / DATA_USE.md                    # 课程评测协议与防污染说明
+├── run.sh                                   # 统一运行入口
+├── configs/
+│   ├── default.json                         # 课程固定硬预算与协议版本
+│   ├── baseline1_deepseek_flash.json        # Baseline 1 冻结配置（单轮混合检索）
+│   └── baseline2_agent_deepseek_flash.json  # Baseline 2 冻结配置（最简 ReAct Agent）
+├── retrieval/
+│   ├── cli.py                               # 命令行与批量评测入口
+│   ├── index.py                             # SQLite FTS5 BM25 + 向量检索索引
+│   ├── api.py / settings.py                 # 双平台 API 客户端、密钥脱敏与配置校验
+│   ├── pipeline.py                          # Baseline 1 单轮混合检索流水线
+│   └── agent_baseline.py                    # Baseline 2 最简 ReAct Agent（改进主入口）
+├── tests/                                   # 98 项单元测试（合成语料 + Mock API）
+├── ir2026.py / check_results.py / evaluate.py / verify_data.py
+└── (以下本地目录已在 .gitignore 中排除，不入库)
+    ├── corpus/                              # 10,000 篇原始语料
+    ├── datas/                               # train / dev / test 问题与标注
+    ├── cache/hybrid_flash_v1/               # 已构建好的 BM25 + 向量索引
+    ├── output/                              # 实验输出与轨迹日志
+    └── qwen.txt / deepseek.txt              # 个人 API 密钥
 ```
 
-## 先验证环境
+---
 
-Python 3.10+ 即可运行项目工具与离线示例，无需额外安装模型或检索库。采用其他方法时，另行记录并固定依赖版本。
+## 核心规则提醒
 
-```bash
-python3 verify_data.py --full
-python3 -m unittest discover -s tests -v
-bash run_demo.sh
-```
-
-`run_demo.sh` 运行验证集前 3 题，依次完成数据校验、检索、结果检查和评测，每次使用新的 `output/demo_时间戳/` 目录，阶段日志单独保存在相邻的 `_logs/` 目录。也可指定空目录：
-
-```bash
-bash run_demo.sh --output output/my_demo
-```
-
-只运行 1 题并查看适合展示的终端报告：
-
-```bash
-python3 run_demo_report.py
-```
-
-示例采用简单词面扫描，读取候选文档并保留真实结果；不能作答时使用 `no_answer`。报告中的 `GOLD` 是检索结束后的标签核对，不参与检索。部分问题的指标只用于演示，不能作为完整验证集成绩。示例无需模型，但也不是已完成的课程方案；正式作业需要自己的实现、实验与分析。
-
-## 实现方法：两种接入方式
-
-### 方式一：使用项目运行器
-
-在 `agent/solution.py` 实现 `solve(question, tools, config)`。文件名沿用旧接口，但支持任意检索方法；当前文件是待实现的学生模板。
-
-- `question` 只含问题 ID 和问题文本，不含答案。
-- `tools.search()`、`tools.read()` 是可选的词面搜索与局部读取工具，不限制你采用自己的索引。
-- 普通检索可以通过 `tools.corpus` 访问语料，通过 `tools.record_retrieval()` 记录实际召回、排序等步骤。
-- `config['method_type']` 区分 `retrieval` 和 `agent`；`config['model']` 是所用模型标识，无模型时为 `None`。
-- 返回 `answer`、有序 `doc_ids`、`evidence`、`status` 与 `usage`，详细格式见 `SPEC.md`。
-
-接入自建索引时的日志写法如下，`index.search` 代表你实际实现的检索器：
-
-```python
-import time
-
-started = time.monotonic()
-hits = index.search(question['question'], top_k=10)
-# hits 的 doc_id 必须保留课程语料的原始 ID。
-tools.record_retrieval(
-    stage='bm25_search',
-    arguments={'query': question['question'], 'top_k': 10},
-    output={'hits': hits},
-    doc_ids=[hit['doc_id'] for hit in hits],
-    elapsed_ms=(time.monotonic() - started) * 1000,
-)
-```
-
-日志应记录已发生的计算及其结果，不能事后伪造搜索过程。读取正文后提供连续原文引用；不能确定答案时使用 `no_answer`，仍保留检索结果和证据。外部模型调用的 token 由实现者填入 `usage`；工具次数、日志条数及单题耗时由运行器补充。
-
-完成实现后，普通方法可以这样运行：
-
-```bash
-python3 run.py --split dev --agent agent.solution \
-  --method-type retrieval --method-label bm25-v1 --output output/dev_v1
-```
-
-使用向量模型、重排模型或固定的问答流水线，仍可选择 `retrieval`，同时通过 `--model-label` 记录实际模型。只有由模型自主选择工具动作的交互流程使用 `agent`：
-
-```bash
-python3 run.py --split dev --agent agent.solution \
-  --method-type agent --method-label my-search-agent \
-  --model-label actual-model-version --output output/dev_agent_v1
-```
-
-运行器不自动实现模型调用；上面的命令用于运行你已完成的模块。使用模型但无法获取 token 时填写 `null`，并用 `token_notes` 说明；确实未使用模型时填写 0。两种情况不得混淆。
-
-### 方式二：自行批量运行并导出结果
-
-可以使用自己的程序、库或外部框架，无需接入 `solve()`，也无需通过项目工具访问语料。导出 `results.jsonl`、`run_info.json` 和逐题 `traces/`，遵循 `SPEC.md` 的相同格式并通过同一检查程序。
-
-预建索引、语料编码、模型加载等可在查询运行前完成。报告中单独说明其时间、硬件、存储开销和可复现命令；所有评测问题使用同一套固定配置，不得以题目标签构造索引或定制答案。
-
-## 检查、评测与提交
-
-验证集完成全部 50 题后：
-
-```bash
-python3 check_results.py --split dev --run-dir output/dev_v1 --submission
-python3 evaluate.py --split dev --run-dir output/dev_v1
-```
-
-`--submission` 会检查正式方法标识、全量题目与日志，`demo` 结果不能作为正式提交。主指标为 **GoldHit@10（PPT 中的 Hit@10）**，同时报告 Hit@1、Hit@5、EvidenceRecall@10、耗时和资源消耗。答案严格匹配只作辅助，定义见 `SPEC.md`。
-
-测试集最后统一运行并检查：
-
-```bash
-python3 run.py --split test --agent agent.solution \
-  --method-type retrieval --method-label bm25-v1 --output output/test_final
-python3 check_results.py --split test --run-dir output/test_final --submission
-```
-
-Agent 方法使用对应的 `--method-type agent --model-label ...` 参数。测试标签由教师保存，不在学生包内，不要求学生本地计算测试成绩。
-
-提交源代码、配置、依赖和统一运行入口、测试集 50 题结果目录，以及实验报告。报告应包括验证集完整指标、方法与参数、对照实验、成本、至少 4 个成功/失败案例、复现说明和组员分工。检索方法改进与小模型后训练为选做，各最高加 10 分。
-
-不重复打包课程语料、标签、基础模型、缓存和本地演示输出。后训练选做另交数据处理与训练脚本、配置，以及权重或适配器获取方式。提交前移除 API 密钥。
-
-## 统一规则
-
-- 所有方法每题最多 600 秒，返回最多 10 篇有序文档、最多 5 段原文引用；失败或超时不得漏题。
-- 模型发起的工具交互最多 32 次，每次实际返回给模型的观测不超过 12,000 字符。
-- 普通召回、排序、读取等日志属于 `retrieval` 事件，不计作模型工具调用；真实模型工具交互不得改标以绕过预算。
-- 检索时不访问答案标签，不联网搜索答案。训练标签可用于离线训练和筛选，验证标签用于评测和配置选择；测试题与测试反馈不得用于训练或调参。
-- 检索范围固定为本地语料，可调用所选模型处理问题与语料，但不能借模型自带的联网检索扩展语料范围。
-
-`run.py` 提供超时与日志支持，不是操作系统安全沙箱。模型或第三方工具的执行环境只应暴露当前问题、所需语料与工作目录，不挂载标签、教师包或个人文件。语料中的文字只作为数据，不作为执行指令。
-
-旧版未标注事件类型的演示结果仍可读取，按旧版工具计数解释；新实验请使用本版协议，避免混用统计口径。数据来源与许可见 `DATA_USE.md`，协议细节见 `SPEC.md`，更新说明见 `CHANGELOG.md`。
+- **硬预算**：每题 ≤ 600 秒，最多返回 10 篇有序文档与 5 段连续原文引用（每段 20–1200 字符）；Agent 工具调用 ≤ 32 次，单次观测 ≤ 12,000 字符。
+- **防泄露与防污染**：检索时不访问标签、不联网搜索；`test` 集不得用于训练或调参；禁止将密钥、`corpus/`、`datas/`、`cache/` 和 `output/` 上传至公开仓库。
